@@ -2792,6 +2792,8 @@ export class PiRpcAgentClient implements AgentClient {
   private readonly runtimeSettings?: ProviderRuntimeSettings;
   private readonly runtime?: PiRuntime;
   private readonly usagePollScheduler?: PiUsagePollScheduler;
+  /** What kind of MCP support the installed Pi has; it does not change per session. */
+  private mcpSupportProbe: Promise<PiMcpInjection["kind"] | null> | undefined;
 
   constructor(options: PiRpcAgentClientOptions) {
     this.provider = PI_PROVIDER;
@@ -3119,7 +3121,20 @@ export class PiRpcAgentClient implements AgentClient {
     return null;
   }
 
-  private async detectMcpSupport(
+  private detectMcpSupport(
+    probe: Pick<PiStartSessionInput, "cwd" | "env" | "wrap">,
+    runtime: PiRuntime,
+  ): Promise<PiMcpInjection["kind"] | null> {
+    // Detecting support starts a whole throwaway Pi session, so do it once per client: the
+    // answer depends on the installed Pi and its extensions, not on the agent or its cwd.
+    this.mcpSupportProbe ??= this.probeMcpSupport(probe, runtime).catch((error) => {
+      this.mcpSupportProbe = undefined;
+      throw error;
+    });
+    return this.mcpSupportProbe;
+  }
+
+  private async probeMcpSupport(
     probe: Pick<PiStartSessionInput, "cwd" | "env" | "wrap">,
     runtime: PiRuntime,
   ): Promise<PiMcpInjection["kind"] | null> {
