@@ -2965,6 +2965,26 @@ export const fr: TranslationResources = {
         languages: "Langues de {{label}}",
         moreLanguages: "{{languages}} et {{count}} autres",
       },
+      callTarget: {
+        title: "Cible d'appel",
+        mostRecent: "Session la plus récente",
+        mostRecentSummary: "Appelle l'agent avec l'activité la plus récente",
+        selected: "Sélectionné : {{name}}",
+      },
+      gestures: {
+        title: "Gestes d'écouteurs",
+        callSingle: "En appel — appui simple",
+        callDouble: "En appel — double appui",
+        idleSingle: "Inactif — appui simple",
+        idleDouble: "Inactif — double appui",
+        none: "Aucun",
+        actions: {
+          "start-call": "Démarrer l'appel",
+          "stop-call": "Arrêter l'appel",
+          "mute-toggle": "Muet / réactiver son",
+          "end-call": "Terminer l'appel",
+        },
+      },
     },
     general: {
       title: "Général",

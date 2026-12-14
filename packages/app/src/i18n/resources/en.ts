@@ -3065,6 +3065,26 @@ export const en = {
         languages: "{{label}} languages",
         moreLanguages: "{{languages}} and {{count}} more",
       },
+      callTarget: {
+        title: "Call target",
+        mostRecent: "Most recent session",
+        mostRecentSummary: "Calls the agent with the latest activity",
+        selected: "Selected: {{name}}",
+      },
+      gestures: {
+        title: "Earbud gestures",
+        callSingle: "In call — single tap",
+        callDouble: "In call — double tap",
+        idleSingle: "Idle — single tap",
+        idleDouble: "Idle — double tap",
+        none: "None",
+        actions: {
+          "start-call": "Start call",
+          "stop-call": "Stop call",
+          "mute-toggle": "Mute / unmute",
+          "end-call": "End call",
+        },
+      },
     },
     general: {
       title: "General",

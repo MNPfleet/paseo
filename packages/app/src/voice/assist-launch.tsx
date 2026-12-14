@@ -1,26 +1,34 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
 import { useVoiceOptional } from "@/contexts/voice-context";
+import { useAppSettings } from "@/hooks/use-settings";
 import { useSessionStore } from "@/stores/session-store";
 import { buildHostAgentDetailRoute } from "@/utils/host-routes";
 import { consumeAssistLaunch, subscribeAssistLaunch } from "./media-button";
 
 /**
- * The agent the captain most likely wants: the top-level one with the latest activity.
- * Child agents (crewmates, subagents), archived agents and closed ones are skipped - a call
- * belongs to a live conversation.
+ * The agent to call: the one the captain picked in settings, or the top-level agent with the
+ * latest activity. Child agents (crewmates, subagents), archived agents and closed ones are
+ * skipped - a call belongs to a live conversation.
  */
-function mostRecentAgent(): { serverId: string; agentId: string } | null {
+function resolveTargetAgent(preferredAgentId: string | null): {
+  serverId: string;
+  agentId: string;
+} | null {
   const sessions = useSessionStore.getState().sessions;
   let best: { serverId: string; agentId: string; at: number } | null = null;
+  let preferred: { serverId: string; agentId: string } | null = null;
   for (const [serverId, session] of Object.entries(sessions)) {
     for (const agent of session.agents.values()) {
       if (agent.parentAgentId || agent.archivedAt || agent.status === "closed") continue;
+      if (preferredAgentId && agent.id === preferredAgentId) {
+        preferred = { serverId, agentId: agent.id };
+      }
       const at = agent.lastActivityAt.getTime();
       if (!best || at > best.at) best = { serverId, agentId: agent.id, at };
     }
   }
-  return best ? { serverId: best.serverId, agentId: best.agentId } : null;
+  return preferred ?? best;
 }
 
 const RETRY_MS = 1000;
@@ -34,17 +42,20 @@ const GIVE_UP_MS = 30_000;
 export function AssistLaunchHandler() {
   const voice = useVoiceOptional();
   const router = useRouter();
+  const { settings } = useAppSettings();
   // The voice snapshot changes on every call update; the launch only needs the runtime once.
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
+  // Read once per launch, so changing the target does not restart a running effect.
+  const targetRef = useRef(settings.voiceTargetAgentId);
+  targetRef.current = settings.voiceTargetAgentId;
 
   useEffect(() => {
     let cancelled = false;
     let retrying = false;
-    let interval: ReturnType<typeof setInterval> | undefined;
-    let deadline = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const attempt = async (): Promise<boolean> => {
+    const attempt = async (preferredAgentId: string | null): Promise<boolean> => {
       if (cancelled) return true;
       const runtime = voiceRef.current;
       if (!runtime) return false;
@@ -53,7 +64,7 @@ export function AssistLaunchHandler() {
         runtime.toggleMute();
         return true;
       }
-      const target = mostRecentAgent();
+      const target = resolveTargetAgent(preferredAgentId);
       if (!target) return false;
       if (!runtime.isVoiceModeForAgent(target.serverId, target.agentId)) {
         try {
@@ -72,16 +83,22 @@ export function AssistLaunchHandler() {
     const begin = () => {
       if (cancelled || retrying) return;
       retrying = true;
-      deadline = Date.now() + GIVE_UP_MS;
+      // Snapshot at launch: changing the setting mid-retry must not redirect a call that is
+      // already starting.
+      const preferredAgentId = targetRef.current;
+      const deadline = Date.now() + GIVE_UP_MS;
+      // One attempt at a time: a start can outlast the retry interval, and overlapping
+      // attempts would double-enable voice or mute the call they just created.
       const tick = async () => {
-        const done = await attempt();
-        if (!done && !cancelled && Date.now() < deadline) return;
-        if (interval) clearInterval(interval);
-        interval = undefined;
-        retrying = false;
+        retryTimer = undefined;
+        const done = await attempt(preferredAgentId);
+        if (done || cancelled || Date.now() >= deadline) {
+          retrying = false;
+          return;
+        }
+        retryTimer = setTimeout(() => void tick(), RETRY_MS);
       };
-      tick();
-      if (retrying) interval = setInterval(tick, RETRY_MS);
+      void tick();
     };
 
     if (consumeAssistLaunch()) {
@@ -93,7 +110,7 @@ export function AssistLaunchHandler() {
     return () => {
       cancelled = true;
       subscription();
-      if (interval) clearInterval(interval);
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [router]);
 

@@ -2931,6 +2931,26 @@ export const ja: TranslationResources = {
         languages: "{{label}} の対応言語",
         moreLanguages: "{{languages}} ほか {{count}} 言語",
       },
+      callTarget: {
+        title: "通話相手",
+        mostRecent: "最新のセッション",
+        mostRecentSummary: "最も最近アクティブだったエージェントに発信",
+        selected: "選択中: {{name}}",
+      },
+      gestures: {
+        title: "イヤホンのジェスチャー",
+        callSingle: "通話中 — 1回タップ",
+        callDouble: "通話中 — 2回タップ",
+        idleSingle: "待機中 — 1回タップ",
+        idleDouble: "待機中 — 2回タップ",
+        none: "なし",
+        actions: {
+          "start-call": "通話開始",
+          "stop-call": "通話停止",
+          "mute-toggle": "ミュート切替",
+          "end-call": "通話終了",
+        },
+      },
     },
     general: {
       title: "一般",

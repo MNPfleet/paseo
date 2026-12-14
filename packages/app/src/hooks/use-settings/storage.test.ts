@@ -6,6 +6,7 @@ import {
   APP_SETTINGS_QUERY_KEY,
   DEFAULT_APP_SETTINGS,
   DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_EARBUD_GESTURES,
   DEFAULT_CODE_FONT_SIZE,
   DEFAULT_CONTENT_FONT_SIZE,
   DEFAULT_UI_BASE_FONT_SIZE,
@@ -88,6 +89,40 @@ describe("loadAppSettingsFromStorage", () => {
       });
       const settings = await loadAppSettingsFromStorage(deps);
       expect(settings.filePanelAssociations).toEqual({});
+      expect(settings.vimKeybindings).toBe(true);
+    },
+  );
+
+  it("defaults the voice target and earbud gestures", async () => {
+    const settings = await loadAppSettingsFromStorage(makeDeps());
+    expect(settings.voiceTargetAgentId).toBeNull();
+    expect(settings.earbudGestures).toEqual(DEFAULT_EARBUD_GESTURES);
+  });
+
+  it("keeps a persisted voice target and gesture binding", async () => {
+    const deps = makeDeps({
+      storage: createInMemoryKeyValueStorage({
+        [APP_SETTINGS_KEY]: JSON.stringify({
+          voiceTargetAgentId: "agent-1",
+          earbudGestures: { "call:1": "paseo-session-reader:session-reader.read-last" },
+        }),
+      }),
+    });
+    const settings = await loadAppSettingsFromStorage(deps);
+    expect(settings.voiceTargetAgentId).toBe("agent-1");
+    expect(settings.earbudGestures["call:1"]).toBe("paseo-session-reader:session-reader.read-last");
+  });
+
+  it.each([undefined, null, "invalid", { "call:1": 42 }])(
+    "defaults malformed earbud gestures without discarding other settings: %j",
+    async (earbudGestures) => {
+      const deps = makeDeps({
+        storage: createInMemoryKeyValueStorage({
+          [APP_SETTINGS_KEY]: JSON.stringify({ earbudGestures, vimKeybindings: true }),
+        }),
+      });
+      const settings = await loadAppSettingsFromStorage(deps);
+      expect(settings.earbudGestures).toEqual(DEFAULT_EARBUD_GESTURES);
       expect(settings.vimKeybindings).toBe(true);
     },
   );

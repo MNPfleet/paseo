@@ -2965,6 +2965,26 @@ export const es: TranslationResources = {
         languages: "Idiomas de {{label}}",
         moreLanguages: "{{languages}} y {{count}} más",
       },
+      callTarget: {
+        title: "Destino de la llamada",
+        mostRecent: "Sesión más reciente",
+        mostRecentSummary: "Llama al agente con la actividad más reciente",
+        selected: "Seleccionado: {{name}}",
+      },
+      gestures: {
+        title: "Gestos de auriculares",
+        callSingle: "En llamada — toque simple",
+        callDouble: "En llamada — doble toque",
+        idleSingle: "Inactivo — toque simple",
+        idleDouble: "Inactivo — doble toque",
+        none: "Ninguno",
+        actions: {
+          "start-call": "Iniciar llamada",
+          "stop-call": "Detener llamada",
+          "mute-toggle": "Silenciar / activar sonido",
+          "end-call": "Finalizar llamada",
+        },
+      },
     },
     general: {
       title: "General",

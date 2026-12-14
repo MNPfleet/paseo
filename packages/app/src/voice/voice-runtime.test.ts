@@ -504,7 +504,7 @@ describe("voice runtime", () => {
     expect(runtime.getSnapshot().phase).toBe("disabled");
   });
 
-  it("rolls daemon voice mode back when capture fails after enabling it", async () => {
+  it("does not enable daemon voice mode when capture fails first", async () => {
     const adapter = createSessionAdapter();
     const engine = createAudioEngineMock();
     vi.mocked(engine.startCapture).mockRejectedValue(new Error("audio focus unavailable"));
@@ -515,9 +515,84 @@ describe("voice runtime", () => {
       "audio focus unavailable",
     );
 
-    expect(adapter.setVoiceMode).toHaveBeenNthCalledWith(1, true, "agent-1");
-    expect(adapter.setVoiceMode).toHaveBeenNthCalledWith(2, false);
+    // The microphone opens before the daemon is asked, so a failure leaves nothing to roll back.
+    expect(adapter.setVoiceMode).not.toHaveBeenCalled();
     expect(runtime.getSnapshot().phase).toBe("disabled");
+  });
+
+  it("keeps speech captured while the call starts and sends it once live", async () => {
+    const adapter = createSessionAdapter();
+    let settleVoiceMode: (() => void) | undefined;
+    vi.mocked(adapter.setVoiceMode).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          settleVoiceMode = resolve;
+        }) as never,
+    );
+    const { runtime } = createRuntime();
+    runtime.registerSession(adapter);
+
+    const starting = runtime.startVoice("server-1", "agent-1");
+    // The phase turns to starting synchronously, before the daemon answers.
+    runtime.handleCapturePcm(new Uint8Array(32000));
+    expect(adapter.sendVoiceAudioChunk).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(0);
+    settleVoiceMode?.();
+    await starting;
+
+    expect(adapter.sendVoiceAudioChunk).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops speech captured while starting if it is muted before the call goes live", async () => {
+    const adapter = createSessionAdapter();
+    let settleVoiceMode: (() => void) | undefined;
+    vi.mocked(adapter.setVoiceMode).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          settleVoiceMode = resolve;
+        }) as never,
+    );
+    const { runtime } = createRuntime();
+    runtime.registerSession(adapter);
+
+    const starting = runtime.startVoice("server-1", "agent-1");
+    runtime.handleCapturePcm(new Uint8Array(32000));
+    runtime.toggleMute();
+
+    await vi.advanceTimersByTimeAsync(0);
+    settleVoiceMode?.();
+    await starting;
+
+    expect(adapter.sendVoiceAudioChunk).not.toHaveBeenCalled();
+  });
+
+  it("discards audio buffered for an earlier start attempt", async () => {
+    const adapter = createSessionAdapter();
+    const pending: (() => void)[] = [];
+    vi.mocked(adapter.setVoiceMode).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          pending.push(resolve);
+        }) as never,
+    );
+    const { runtime } = createRuntime();
+    runtime.registerSession(adapter);
+
+    const first = runtime.startVoice("server-1", "agent-1");
+    runtime.handleCapturePcm(new Uint8Array(32000));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const second = runtime.startVoice("server-1", "agent-1");
+    await vi.advanceTimersByTimeAsync(0);
+    runtime.handleCapturePcm(new Uint8Array(16000));
+
+    pending[0]?.();
+    await first.catch(() => undefined);
+    pending[1]?.();
+    await second;
+
+    expect(adapter.sendVoiceAudioChunk).toHaveBeenCalledTimes(1);
   });
 
   it("returns an explicit not-ready error when the adapter is missing", async () => {

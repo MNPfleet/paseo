@@ -127,6 +127,10 @@ export interface AppSettings {
   chatOutlineEnabled: boolean;
   vimKeybindings: boolean;
   sendShortcut: SendShortcut;
+  /** Agent the assistant gesture calls; null means the most recently active one. */
+  voiceTargetAgentId: string | null;
+  /** Earbud gesture mappings: "<call|idle>:<tapCount>" -> action id. */
+  earbudGestures: Record<string, string>;
   filePanelAssociations: Record<string, string>;
   /** Desktop-only preferences for implicit opens into the ordinary side pane. */
   openInSidePane: OpenInSidePanePreferences;
@@ -159,6 +163,12 @@ export interface Settings extends AppSettings {
   releaseChannel: ReleaseChannel;
 }
 
+/** What an earbud press does while a call runs, until the captain rebinds it. */
+export const DEFAULT_EARBUD_GESTURES: Record<string, string> = {
+  "call:1": "mute-toggle",
+  "call:2": "end-call",
+};
+
 export const DEFAULT_CLIENT_SETTINGS: AppSettings = {
   theme: DEFAULT_THEME_PREFERENCE,
   pluginThemeId: null,
@@ -187,6 +197,8 @@ export const DEFAULT_CLIENT_SETTINGS: AppSettings = {
   chatOutlineEnabled: true,
   vimKeybindings: false,
   sendShortcut: "enter",
+  voiceTargetAgentId: null,
+  earbudGestures: DEFAULT_EARBUD_GESTURES,
   filePanelAssociations: {},
   openInSidePane: DEFAULT_OPEN_IN_SIDE_PANE_PREFERENCES,
   pullRequestOpenLocation: "explorer",
@@ -299,6 +311,8 @@ const StoredAppSettingsSchema = z
     chatOutlineEnabled: z.boolean().catch(true),
     vimKeybindings: z.boolean().catch(false),
     sendShortcut: z.enum(["enter", "mod-enter"]).catch("enter"),
+    voiceTargetAgentId: z.string().nullable().catch(null),
+    earbudGestures: z.record(z.string(), z.string()).catch(DEFAULT_EARBUD_GESTURES),
     filePanelAssociations: z.record(z.string(), z.string()).catch({}),
     openInSidePane: z
       .object({

@@ -2956,6 +2956,26 @@ export const ar: TranslationResources = {
         languages: "لغات {{label}}",
         moreLanguages: "{{languages}} و{{count}} أخرى",
       },
+      callTarget: {
+        title: "هدف المكالمة",
+        mostRecent: "الجلسة الأحدث",
+        mostRecentSummary: "يتصل بالوكيل ذو أحدث نشاط",
+        selected: "محدد: {{name}}",
+      },
+      gestures: {
+        title: "إيماءات سماعات الأذن",
+        callSingle: "أثناء المكالمة — نقرة واحدة",
+        callDouble: "أثناء المكالمة — نقرتان",
+        idleSingle: "خامل — نقرة واحدة",
+        idleDouble: "خامل — نقرتان",
+        none: "لا شيء",
+        actions: {
+          "start-call": "بدء مكالمة",
+          "stop-call": "إيقاف المكالمة",
+          "mute-toggle": "كتم / إلغاء كتم الصوت",
+          "end-call": "إنهاء المكالمة",
+        },
+      },
     },
     general: {
       title: "عام",

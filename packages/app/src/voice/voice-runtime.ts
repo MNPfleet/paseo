@@ -488,6 +488,11 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
     cue.timeout = setTimeout(playNext, THINKING_TONE_MIN_SILENCE_MS);
   }
 
+  // Speech captured while the call is starting, replayed once the transport is live, so the
+  // first words are not lost while the provider session reloads.
+  const pendingCapture: Uint8Array[] = [];
+  const PENDING_CAPTURE_CHUNKS = 250;
+
   const uploader: ContinuousVoiceUploader = {
     reset() {},
     pushPcmChunk(chunk) {
@@ -509,7 +514,19 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
     },
   };
 
+  function flushPendingCapture(): void {
+    // Audio captured before a mute is dropped, not replayed once the call goes live.
+    if (state.snapshot.isMuted) {
+      pendingCapture.length = 0;
+      return;
+    }
+    for (const chunk of pendingCapture.splice(0)) {
+      uploader.pushPcmChunk(chunk);
+    }
+  }
+
   function resetToDisabledState(): void {
+    pendingCapture.length = 0;
     state.transportReady = false;
     state.turnInProgress = false;
     state.serverSpeechDetected = false;
@@ -631,7 +648,14 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
     },
 
     handleCapturePcm(chunk) {
-      if (!state.snapshot.isVoiceMode || state.snapshot.isMuted) {
+      if (!state.snapshot.isVoiceMode) {
+        if (state.snapshot.phase === "starting" && !state.snapshot.isMuted) {
+          pendingCapture.push(chunk);
+          if (pendingCapture.length > PENDING_CAPTURE_CHUNKS) pendingCapture.shift();
+        }
+        return;
+      }
+      if (state.snapshot.isMuted) {
         return;
       }
       uploader.pushPcmChunk(chunk);
@@ -725,6 +749,8 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       const generation = state.generation + 1;
       let enabledCurrentVoiceMode = false;
       state.generation = generation;
+      // Audio buffered for an earlier attempt is stale once a new one starts.
+      pendingCapture.length = 0;
       state.transportReady = false;
       patchSnapshot((prev) => ({
         ...prev,
@@ -752,9 +778,13 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
         });
 
         await deps.engine.initialize();
-        await session.adapter.setVoiceMode(true, agentId);
-        enabledCurrentVoiceMode = true;
+        // The microphone opens before the provider session finishes reloading; what is said in
+        // between is buffered and flushed below.
         await deps.engine.startCapture();
+        // Set before the call: if the daemon enabled voice mode but the reply was lost, the
+        // catch below still rolls it back.
+        enabledCurrentVoiceMode = true;
+        await session.adapter.setVoiceMode(true, agentId);
         if (state.generation !== generation) {
           return;
         }
@@ -770,6 +800,7 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
           phase: "listening",
           isMuted: deps.engine.isMuted(),
         }));
+        flushPendingCapture();
       } catch (error) {
         if (enabledCurrentVoiceMode) {
           await session.adapter.setVoiceMode(false).catch(() => undefined);
@@ -825,6 +856,7 @@ export function createVoiceRuntime(deps: VoiceRuntimeDeps): VoiceRuntime {
       const nextMuted = deps.engine.toggleMute();
       if (nextMuted) {
         uploader.reset();
+        pendingCapture.length = 0;
         resetCaptureTelemetry();
         patchSnapshot((prev) => ({
           ...prev,

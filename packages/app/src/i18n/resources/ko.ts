@@ -2981,6 +2981,26 @@ export const ko: TranslationResources = {
         languages: "{{label}} 지원 언어",
         moreLanguages: "{{languages}} 외 {{count}}개",
       },
+      callTarget: {
+        title: "통화 대상",
+        mostRecent: "가장 최근 세션",
+        mostRecentSummary: "가장 최근에 활동한 에이전트에게 통화",
+        selected: "선택됨: {{name}}",
+      },
+      gestures: {
+        title: "이어버드 제스처",
+        callSingle: "통화 중 — 한 번 탭",
+        callDouble: "통화 중 — 두 번 탭",
+        idleSingle: "대기 중 — 한 번 탭",
+        idleDouble: "대기 중 — 두 번 탭",
+        none: "없음",
+        actions: {
+          "start-call": "통화 시작",
+          "stop-call": "통화 중지",
+          "mute-toggle": "음소거/음소거 해제",
+          "end-call": "통화 종료",
+        },
+      },
     },
     general: {
       title: "일반",

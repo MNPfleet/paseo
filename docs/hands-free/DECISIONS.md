@@ -110,3 +110,19 @@ The rebuild steps are in `GUIDE.md`.
   real earbud hardware.
 - Known gap: a successful call start was not verified end-to-end in the emulator, because it would
   have started a call on a live agent.
+
+## D12. Configurable earbud gestures
+
+- Question: should tap gestures be remappable, and where does the mapping live?
+- Options: native module; session-reader plugin; app settings store with an action registry.
+- Chosen: **app settings store (`earbudGestures`) + an app-owned action registry**; plugins contribute actions by id.
+- Why: the native module only translates hardware keys; the reader plugin cannot touch voice. A registry keeps new actions from touching native code or the settings schema.
+- Limits agreed by committee: one tap vs two is reliable, **triple tap and long press are not**; the 500 ms disambiguation window means single-tap actions are not instant, so starting a call stays on the assistant gesture.
+- Revisit if: Paseo exposes media-button events to plugins directly.
+
+## D13. Which session a hands-free action targets
+
+- Question: always the most recent session, or a chosen one?
+- Chosen: **`voiceTargetAgentId` setting** (default null = most recent live, top-level, non-archived, non-closed agent), pickable in Settings → Voice.
+- Why: the captain wants to call a specific lane (Ellis, firstmate) without hunting for it in the UI, and a stale store right after a cold start is absorbed by the existing retry loop.
+- Revisit if: the app exposes the session currently on screen, which would be a better default.

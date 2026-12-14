@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -9,6 +9,7 @@ import {
   SettingsDetailRow,
   SettingsRow,
   SettingsSection,
+  SettingsSelect,
 } from "@/components/settings";
 import { Alert } from "@/components/ui/alert";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -25,6 +26,11 @@ import {
   type SpeechSiteId,
   type SpeechSiteSummary,
 } from "./voice-settings";
+import { useAppSettings } from "@/hooks/use-settings";
+import { useSessionStore } from "@/stores/session-store";
+import { listVoiceGestureActions } from "@/voice/gesture-actions";
+import { useActionRegistry } from "@/actions";
+import { resolveVoiceUnavailableMessage } from "@/utils/server-info-capabilities";
 
 type SavePatch = (patch: SpeechSettingsPatch) => Promise<unknown>;
 const EMPTY_ENV_OVERRIDES: Record<string, string> = {};
@@ -38,6 +44,25 @@ interface OpenSheet {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+interface CallTargetRowProps {
+  agent: { agentId: string; title: string | null };
+  isSelected: boolean;
+  onSelect: (agentId: string) => void;
+  t: TFunction;
+}
+
+function CallTargetRow({ agent, isSelected, onSelect, t }: CallTargetRowProps) {
+  const handlePress = useCallback(() => onSelect(agent.agentId), [onSelect, agent.agentId]);
+  return (
+    <SettingsDetailRow
+      label={agent.title ?? agent.agentId}
+      summary={isSelected ? t("settings.voice.callTarget.selected") : undefined}
+      onPress={handlePress}
+      testID={`voice-call-target-${agent.agentId}`}
+    />
+  );
 }
 
 export function HostVoicePage({ serverId }: { serverId: string }) {
@@ -147,6 +172,8 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
           {siteRow("voiceMode.tts", t("settings.voice.sites.voiceModeTts"))}
         </SettingsCard>
       </SettingsSection>
+      <CallTargetSection serverId={serverId} />
+      <GestureSection />
       {sheet && sheetSite && sheetSite.provider !== "unknown" ? (
         <SpeechProviderSheet
           key={sheet.openCount}
@@ -162,6 +189,145 @@ export function HostVoicePage({ serverId }: { serverId: string }) {
         />
       ) : null}
     </View>
+  );
+}
+
+function CallTargetSection({ serverId }: { serverId: string }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { settings, updateSettings } = useAppSettings();
+  const sessions = useSessionStore((state) => state.sessions);
+
+  // The live, top-level agents of this host, most recent first - only when the host can do
+  // voice at all, otherwise picking one would just retry for 30 seconds and give up.
+  const agents = useMemo(() => {
+    const session = sessions[serverId];
+    if (!session) return [];
+    if (resolveVoiceUnavailableMessage({ serverInfo: session.serverInfo, mode: "voice" })) {
+      return [];
+    }
+    const list: { agentId: string; title: string | null; lastActivityAt: Date }[] = [];
+    for (const agent of session.agents.values()) {
+      if (agent.parentAgentId || agent.archivedAt || agent.status === "closed") continue;
+      list.push({ agentId: agent.id, title: agent.title, lastActivityAt: agent.lastActivityAt });
+    }
+    list.sort((a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime());
+    return list.slice(0, 8);
+  }, [serverId, sessions]);
+
+  const currentTargetAgent = useMemo(() => {
+    const targetId = settings.voiceTargetAgentId;
+    if (!targetId) return null;
+    const agent = sessions[serverId]?.agents.get(targetId);
+    return agent ? { id: agent.id, title: agent.title } : null;
+  }, [serverId, sessions, settings.voiceTargetAgentId]);
+
+  const select = useCallback(
+    (agentId: string | null) => {
+      void updateSettings({ voiceTargetAgentId: agentId }).catch((error: unknown) => {
+        toast.error(`${t("settings.voice.saveError")}: ${errorMessage(error)}`);
+      });
+    },
+    [t, toast, updateSettings],
+  );
+  const selectMostRecent = useCallback(() => select(null), [select]);
+
+  return (
+    <SettingsSection title={t("settings.voice.callTarget.title")} testID="voice-call-target">
+      <SettingsCard>
+        <SettingsDetailRow
+          label={t("settings.voice.callTarget.mostRecent")}
+          summary={
+            currentTargetAgent
+              ? t("settings.voice.callTarget.selected", {
+                  name: currentTargetAgent.title ?? currentTargetAgent.id,
+                })
+              : t("settings.voice.callTarget.mostRecentSummary")
+          }
+          onPress={selectMostRecent}
+          testID="voice-call-target-most-recent"
+        />
+        {agents.map((agent) => (
+          <CallTargetRow
+            key={agent.agentId}
+            agent={agent}
+            isSelected={settings.voiceTargetAgentId === agent.agentId}
+            onSelect={select}
+            t={t}
+          />
+        ))}
+      </SettingsCard>
+    </SettingsSection>
+  );
+}
+
+function GestureSection() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { settings, updateSettings } = useAppSettings();
+  const actionRegistry = useActionRegistry();
+  const gestureOptions = useMemo(() => {
+    const gestureActions = listVoiceGestureActions();
+    // Plugin actions (the session reader's read-last, for example) are registered in the
+    // app's action registry with an owner, and can be bound to a gesture by id.
+    const pluginActions = actionRegistry
+      .listActions()
+      .filter((action) => action.owners.some((owner) => owner !== null));
+    return [
+      { value: "", label: t("settings.voice.gestures.none") },
+      ...gestureActions.map((action) => ({
+        value: action.id,
+        label: t(`settings.voice.gestures.actions.${action.id}`, { defaultValue: action.label }),
+      })),
+      ...pluginActions.map((action) => ({ value: action.id, label: action.title })),
+    ];
+  }, [actionRegistry, t]);
+
+  const handleGestureChange = useCallback(
+    (key: string) => (actionId: string) => {
+      const next = { ...settings.earbudGestures };
+      if (actionId) next[key] = actionId;
+      else delete next[key];
+      void updateSettings({ earbudGestures: next }).catch((error: unknown) => {
+        toast.error(`${t("settings.voice.saveError")}: ${errorMessage(error)}`);
+      });
+    },
+    [settings.earbudGestures, t, toast, updateSettings],
+  );
+
+  return (
+    <SettingsSection title={t("settings.voice.gestures.title")} testID="voice-gestures">
+      <SettingsCard>
+        <SettingsSelect<string>
+          label={t("settings.voice.gestures.callSingle")}
+          value={settings.earbudGestures?.["call:1"] ?? ""}
+          options={gestureOptions}
+          onValueChange={handleGestureChange("call:1")}
+          testID="voice-gesture-call-1"
+        />
+        <SettingsSelect<string>
+          label={t("settings.voice.gestures.callDouble")}
+          value={settings.earbudGestures?.["call:2"] ?? ""}
+          options={gestureOptions}
+          onValueChange={handleGestureChange("call:2")}
+          testID="voice-gesture-call-2"
+        />
+        <SettingsSelect<string>
+          label={t("settings.voice.gestures.idleSingle")}
+          value={settings.earbudGestures?.["idle:1"] ?? ""}
+          options={gestureOptions}
+          onValueChange={handleGestureChange("idle:1")}
+          testID="voice-gesture-idle-1"
+        />
+        <SettingsSelect<string>
+          label={t("settings.voice.gestures.idleDouble")}
+          value={settings.earbudGestures?.["idle:2"] ?? ""}
+          options={gestureOptions}
+          onValueChange={handleGestureChange("idle:2")}
+          testID="voice-gesture-idle-2"
+        />
+      </SettingsCard>
+    </SettingsSection>
   );
 }
 

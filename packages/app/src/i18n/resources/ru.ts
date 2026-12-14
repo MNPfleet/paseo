@@ -2957,6 +2957,26 @@ export const ru: TranslationResources = {
         languages: "Языки {{label}}",
         moreLanguages: "{{languages}} и ещё {{count}}",
       },
+      callTarget: {
+        title: "Цель звонка",
+        mostRecent: "Последняя сессия",
+        mostRecentSummary: "Звонит агенту с последней активностью",
+        selected: "Выбрано: {{name}}",
+      },
+      gestures: {
+        title: "Жесты наушников",
+        callSingle: "Во время звонка — одинарное нажатие",
+        callDouble: "Во время звонка — двойное нажатие",
+        idleSingle: "В простое — одинарное нажатие",
+        idleDouble: "В простое — двойное нажатие",
+        none: "Нет",
+        actions: {
+          "start-call": "Начать звонок",
+          "stop-call": "Остановить звонок",
+          "mute-toggle": "Вкл./выкл. звук",
+          "end-call": "Завершить звонок",
+        },
+      },
     },
     general: {
       title: "Основные",

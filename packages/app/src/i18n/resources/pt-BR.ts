@@ -2948,6 +2948,26 @@ export const ptBR: TranslationResources = {
         languages: "Idiomas do {{label}}",
         moreLanguages: "{{languages}} e mais {{count}}",
       },
+      callTarget: {
+        title: "Destino da chamada",
+        mostRecent: "Sessão mais recente",
+        mostRecentSummary: "Chama o agente com a atividade mais recente",
+        selected: "Selecionado: {{name}}",
+      },
+      gestures: {
+        title: "Gestos de fone de ouvido",
+        callSingle: "Em chamada — toque único",
+        callDouble: "Em chamada — toque duplo",
+        idleSingle: "Ocioso — toque único",
+        idleDouble: "Ocioso — toque duplo",
+        none: "Nenhum",
+        actions: {
+          "start-call": "Iniciar chamada",
+          "stop-call": "Parar chamada",
+          "mute-toggle": "Silenciar / reativar som",
+          "end-call": "Encerrar chamada",
+        },
+      },
     },
     general: {
       title: "Geral",

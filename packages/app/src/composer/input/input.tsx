@@ -70,6 +70,9 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { useSessionStore } from "@/stores/session-store";
 import { useVoiceOptional } from "@/contexts/voice-context";
 import { subscribeMediaButton } from "@/voice/media-button";
+import { runVoiceGestureAction } from "@/voice/gesture-actions";
+import { useAppSettings } from "@/hooks/use-settings";
+import { useActionRegistry } from "@/actions";
 import { useToast } from "@/contexts/toast-context";
 import { resolveVoiceUnavailableMessage } from "@/utils/server-info-capabilities";
 import {
@@ -1400,6 +1403,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const discGlyphSize = TOOLBAR_DISC_GLYPH_SIZES[controlSizing];
     const toast = useToast();
     const voice = useVoiceOptional();
+    const { settings } = useAppSettings();
+    const actionRegistry = useActionRegistry();
     const voiceMuteToggleKeys = useShortcutKeys("paseo/message-input.voice-mute-toggle");
     const dictationToggleKeys = useShortcutKeys("paseo/message-input.dictation-toggle");
     const focusInputKeys = useShortcutKeys("paseo/message-input.focus");
@@ -1819,35 +1824,59 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       voiceServerId,
     ]);
 
-    // Earbud / headset buttons drive the voice call, so they work with the screen off:
-    // a press starts a call, or mutes it while it runs; a double press ends it. The native
-    // MediaSession lives in modules/paseo-media-button and stays passive while another app is
-    // actually playing media.
+    // Earbud / headset buttons run whatever is bound in Settings -> Voice -> Earbud gestures.
+    // The in-call defaults are mute on one tap and end call on two; idle has no default, since
+    // starting a call belongs to the assistant gesture (src/voice/assist-launch.tsx): a passive
+    // MediaSession cannot reliably win Android's media button from another app. A dedicated
+    // mute key always mutes during a call.
     const lastMediaPressRef = useRef(0);
     useEffect(() => {
+      // A press from a previous call must not count as the first half of a double tap.
+      lastMediaPressRef.current = 0;
       return subscribeMediaButton((key) => {
         if (key === "mute") {
           if (isRealtimeVoiceForCurrentAgent) voice?.toggleMute();
           return;
         }
-        if (!isRealtimeVoiceForCurrentAgent) {
-          handleToggleRealtimeVoiceShortcut();
-          return;
-        }
         const now = Date.now();
         const isDoublePress = now - lastMediaPressRef.current < 500;
         lastMediaPressRef.current = isDoublePress ? 0 : now;
-        if (isDoublePress) {
-          void handleStopRealtimeVoice();
-        } else {
+        const tapCount = isDoublePress ? 2 : 1;
+        const context = isRealtimeVoiceForCurrentAgent ? "call" : "idle";
+        const actionId = settings.earbudGestures?.[`${context}:${tapCount}`];
+        if (actionId) {
+          runVoiceGestureAction(actionId, {
+            voice: voice
+              ? {
+                  toggleMute: voice.toggleMute,
+                  stopVoice: () => {
+                    void voice.stopVoice();
+                  },
+                }
+              : null,
+            startCall: handleToggleRealtimeVoiceShortcut,
+            dispatch: (id) => {
+              if (!actionRegistry.dispatch(id)) {
+                console.warn(`[MediaButton] No action registered for "${id}"`);
+              }
+            },
+          });
+          return;
+        }
+        if (!isRealtimeVoiceForCurrentAgent) return;
+        if (tapCount === 1) {
           voice?.toggleMute();
+        } else {
+          void handleStopRealtimeVoice();
         }
       });
     }, [
+      actionRegistry,
       handleStopRealtimeVoice,
       handleToggleRealtimeVoiceShortcut,
       isRealtimeVoiceForCurrentAgent,
       voice,
+      settings.earbudGestures,
     ]);
 
     const minimizeInputHeight = useCallback(() => {

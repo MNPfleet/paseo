@@ -2874,6 +2874,26 @@ export const zhCN: TranslationResources = {
         languages: "{{label}} 支持的语言",
         moreLanguages: "{{languages}} 等另外 {{count}} 种",
       },
+      callTarget: {
+        title: "通话目标",
+        mostRecent: "最近会话",
+        mostRecentSummary: "呼叫最近活跃的智能体",
+        selected: "已选择: {{name}}",
+      },
+      gestures: {
+        title: "耳机手势",
+        callSingle: "通话中 — 单击",
+        callDouble: "通话中 — 双击",
+        idleSingle: "空闲 — 单击",
+        idleDouble: "空闲 — 双击",
+        none: "无",
+        actions: {
+          "start-call": "开始通话",
+          "stop-call": "停止通话",
+          "mute-toggle": "静音/取消静音",
+          "end-call": "结束通话",
+        },
+      },
     },
     general: {
       title: "通用",
