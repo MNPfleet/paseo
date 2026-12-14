@@ -69,6 +69,7 @@ import { RealtimeVoiceOverlay } from "@/components/realtime-voice-overlay";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { useSessionStore } from "@/stores/session-store";
 import { useVoiceOptional } from "@/contexts/voice-context";
+import { subscribeMediaButton } from "@/voice/media-button";
 import { useToast } from "@/contexts/toast-context";
 import { resolveVoiceUnavailableMessage } from "@/utils/server-info-capabilities";
 import {
@@ -1816,6 +1817,37 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       voice,
       voiceAgentId,
       voiceServerId,
+    ]);
+
+    // Earbud / headset buttons drive the voice call, so they work with the screen off:
+    // a press starts a call, or mutes it while it runs; a double press ends it. The native
+    // MediaSession lives in modules/paseo-media-button and stays passive while another app is
+    // actually playing media.
+    const lastMediaPressRef = useRef(0);
+    useEffect(() => {
+      return subscribeMediaButton((key) => {
+        if (key === "mute") {
+          if (isRealtimeVoiceForCurrentAgent) voice?.toggleMute();
+          return;
+        }
+        if (!isRealtimeVoiceForCurrentAgent) {
+          handleToggleRealtimeVoiceShortcut();
+          return;
+        }
+        const now = Date.now();
+        const isDoublePress = now - lastMediaPressRef.current < 500;
+        lastMediaPressRef.current = isDoublePress ? 0 : now;
+        if (isDoublePress) {
+          void handleStopRealtimeVoice();
+        } else {
+          voice?.toggleMute();
+        }
+      });
+    }, [
+      handleStopRealtimeVoice,
+      handleToggleRealtimeVoiceShortcut,
+      isRealtimeVoiceForCurrentAgent,
+      voice,
     ]);
 
     const minimizeInputHeight = useCallback(() => {
